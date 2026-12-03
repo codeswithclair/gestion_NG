@@ -1,0 +1,77 @@
+# Base de datos: MySQL.
+# Necesita que existan antes el Secret noreste-secret y el ConfigMap noreste-schema.
+
+# Disco: conserva los datos aunque el pod muera.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: db-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # Nunca dos MySQL a la vez sobre el mismo disco.
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          ports:
+            - containerPort: 3306
+          env:
+            - name: LANG # Para que los acentos de schema.sql se guarden bien.
+              value: C.UTF-8
+            - name: MYSQL_DATABASE
+              valueFrom:
+                secretKeyRef: { name: noreste-secret, key: DB_NAME }
+            - name: MYSQL_USER
+              valueFrom:
+                secretKeyRef: { name: noreste-secret, key: DB_USER }
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: noreste-secret, key: DB_PASSWORD }
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: noreste-secret, key: MYSQL_ROOT_PASSWORD }
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            - name: schema # MySQL ejecuta estos .sql solo la primera vez.
+              mountPath: /docker-entrypoint-initdb.d
+          readinessProbe: # El pod sale "1/1" cuando MySQL ya responde.
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: db-data
+        - name: schema
+          configMap:
+            name: noreste-schema
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  selector:
+    app: db
+  ports:
+    - port: 3306

@@ -1,0 +1,43 @@
+# Back: API de Flask.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: back
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: back
+  template:
+    metadata:
+      labels:
+        app: back
+    spec:
+      containers:
+        - name: flask
+          image: noreste-back:1.0
+          imagePullPolicy: Never # Usa la imagen cargada con "minikube image load".
+          ports:
+            - containerPort: 5000
+          env:
+            - name: DB_HOST # Nombre del Service de la base de datos.
+              value: db
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef: { name: noreste-secret, key: DB_NAME }
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef: { name: noreste-secret, key: DB_USER }
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: noreste-secret, key: DB_PASSWORD }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: back
+spec:
+  selector:
+    app: back
+  ports:
+    - port: 5000
