@@ -26,5 +26,4 @@ htmlcov/
 *.md
 
 # Archivos de Docker (no hace falta copiarlos dentro de sí mismos).
-Dockerfile
 docker-compose.yml
