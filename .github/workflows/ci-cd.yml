@@ -1,0 +1,52 @@
+# CI/CD de Noreste Grill.
+#
+# - Pull request a main  -> solo CI (en un runner de GitHub, nunca en el EC2).
+# - Push a main          -> CI y, si pasa, deploy en el EC2 (runner self-hosted).
+# - Manual (Actions > CI/CD > Run workflow) -> igual que un push a main.
+
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  ci:
+    name: CI (build y smoke test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Compilar el backend
+        run: python -m compileall -q backend
+
+      - name: Importar la app (detecta imports rotos y blueprints duplicados)
+        run: python -c "from backend.test_app import app; print(len(app.url_map._rules), 'rutas OK')"
+
+  deploy:
+    name: Deploy a EC2
+    needs: ci
+    # Nunca en pull requests: solo código ya mergeado a main llega a producción.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux]
+    # Un deploy a la vez; si llegan dos pushes seguidos, el segundo espera.
+    concurrency:
+      group: deploy-produccion
+      cancel-in-progress: false
+    environment: produccion
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Desplegar
+        run: bash deploy/deploy.sh "$GITHUB_WORKSPACE"

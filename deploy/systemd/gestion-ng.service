@@ -1,0 +1,25 @@
+# Servicio de systemd para la app Flask (servida con waitress) en el EC2.
+#
+# - Arranca solo al encender el servidor (WantedBy=multi-user.target).
+# - Si el proceso muere, systemd lo vuelve a levantar a los 3 s (Restart=always).
+# - Logs: journalctl -u gestion-ng -f
+#
+# deploy/deploy.sh lo copia a /etc/systemd/system/gestion-ng.service.
+# Las credenciales de BD las lee la app desde .env (python-dotenv).
+
+[Unit]
+Description=Noreste Grill - Flask + waitress
+After=network.target mariadb.service
+Wants=mariadb.service
+
+[Service]
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/gestion_NG
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/ubuntu/gestion_NG/venv/bin/python -m waitress --host=127.0.0.1 --port=5000 --threads=8 backend.test_app:app
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
